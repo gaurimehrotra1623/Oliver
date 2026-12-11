@@ -44,33 +44,23 @@ async def process_audio(file: UploadFile = File(...)):
         start_time = time.time()
         print(f"[{start_time}] Received audio request")
 
-
         audio_bytes = await file.read()
-        
-        temp_filename = f"temp_{int(time.time()*1000)}.wav"
-        with open(temp_filename, "wb") as f:
-            f.write(audio_bytes)
-
-        user_text = ""
-        try:
-            with open(temp_filename, "rb") as f:
-                user_text = groq_client.audio.transcriptions.create(
-                    file=f,
-                    model="whisper-large-v3-turbo",
-                    language="en",
-                    response_format="text"
-                ).strip()
-        finally:
-            if os.path.exists(temp_filename):
-                os.remove(temp_filename)
+        audio_filename = file.filename or "recording.webm"
+        audio_mime_type = (file.content_type or "application/octet-stream").split(";", 1)[0]
+        user_text = groq_client.audio.transcriptions.create(
+            file=(audio_filename, audio_bytes, audio_mime_type),
+            model="whisper-large-v3-turbo",
+            language="en",
+            response_format="text"
+        ).strip()
 
         print(f"Transcribed: {user_text}")
 
         if not user_text or len(user_text.strip()) < 2:
-            return JSONResponse(content={"text": "", "audio": None})
+            return JSONResponse(content={"user_text": "", "ai_text": "", "audio_base64": None})
 
         completion = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-20b",
             temperature=0.9,
             max_tokens=150,
             messages=[

@@ -37,7 +37,14 @@ function App() {
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder.current = new MediaRecorder(stream);
+      const supportedMimeType = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+      ].find((mimeType) => MediaRecorder.isTypeSupported(mimeType));
+      mediaRecorder.current = supportedMimeType
+        ? new MediaRecorder(stream, { mimeType: supportedMimeType })
+        : new MediaRecorder(stream);
       audioChunks.current = [];
 
       mediaRecorder.current.ondataavailable = (event) => {
@@ -45,9 +52,13 @@ function App() {
       };
 
       mediaRecorder.current.onstop = async () => {
-        const audioBlob = new Blob(audioChunks.current, { type: 'audio/wav' });
+        const mimeType = audioChunks.current.find((chunk) => chunk.type)?.type
+          || mediaRecorder.current?.mimeType
+          || 'audio/webm';
+        const audioBlob = new Blob(audioChunks.current, { type: mimeType });
+        const extension = mimeType.split(';')[0].split('/')[1] || 'webm';
         if (statusRef.current === 'listening') {
-          handleAudioUpload(audioBlob);
+          handleAudioUpload(audioBlob, extension);
         } else {
           console.log("Recording stopped but status was not listening (cancelled).");
         }
@@ -69,14 +80,15 @@ function App() {
     }
   };
 
-  const handleAudioUpload = async (audioBlob) => {
+  const handleAudioUpload = async (audioBlob, extension) => {
     updateStatus('processing');
 
     const formData = new FormData();
-    formData.append('file', audioBlob, 'recording.wav');
+    formData.append('file', audioBlob, `recording.${extension}`);
 
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000')
+        .replace(/\/+$/, '');
       const response = await fetch(`${apiUrl}/api/process-audio`, {
         method: 'POST',
         body: formData,
